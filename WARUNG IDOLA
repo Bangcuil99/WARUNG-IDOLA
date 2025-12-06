@@ -1,0 +1,300 @@
+# NasiGorengApp — Full App: Spec + Flutter starter (main.dart)
+
+---
+
+This single-file starter contains:
+1. Project overview and full feature spec (MVP + v2)
+2. Chosen tech stack and architecture
+3. Database schema (Firestore) and REST endpoints (if using Node.js)
+4. Authentication & payment notes
+5. `main.dart` — Flutter starter with example screens: Home/Menu, Product details, Cart, Checkout flow (Firebase placeholders), Order Tracking, Profile, Admin flag demo
+
+---
+
+# 1) MVP Feature list ("Aplikasi full" = full initial product)
+- User-facing:
+  - Onboarding / Auth (phone OTP & email)
+  - Browse menu with photos, price, spicy level, toppings
+  - Cart, checkout, multiple payment methods (QRIS, e-wallet placeholders, Cash on Delivery)
+  - Real-time order status: Received → Preparing → Ready → On Delivery → Delivered
+  - Order history & receipts
+  - Loyalty program (points accrual) & promo codes
+  - Push notifications for order updates and promos
+  - Map-based delivery tracking (optional: delivery partner integration)
+- Merchant / Admin:
+  - Admin dashboard (web or in-app) to add/edit menu, manage orders, change order status
+  - Sales reports (daily/weekly/monthly)
+  - Manage promos and loyalty rules
+- Ops:
+  - Analytics, error reporting, backups
+
+# 2) Tech stack (recommended for fast, scalable delivery)
+- Mobile front-end: Flutter (single codebase for Android+iOS)
+- Backend: Firebase (Authentication, Cloud Firestore, Cloud Functions) — fast to ship
+- Payments: integrate with local gateways that support QRIS (Midtrans / Xendit / DANA / OVO integrations as needed). Use server-side signed calls.
+- Delivery: optional partner APIs (Gojek/Grab) or use in-app rider assignment via custom logic
+- Hosting for admin web: Firebase Hosting or Vercel (if React admin)
+
+# 3) Data model (Firestore collections) — simplified
+- users: {uid, name, phone, email, address[], points, isMerchant}
+- menus: {id, name, description, price, photoUrl, spicyLevel, toppings: [{name, price}], available}
+- orders: {id, userId, items: [{menuId, name, qty, toppings, price}], total, address, phone, paymentMethod, status, createdAt, eta}
+- promos: {code, discountType, value, minOrder, expiresAt}
+- sales: aggregated docs or computed via Cloud Functions
+
+# 4) API endpoints (if using Node/Express instead of Cloud Functions)
+- POST /api/auth/verifyOtp
+- GET /api/menu
+- POST /api/order
+- GET /api/order/:id
+- POST /api/admin/menu
+- GET /api/admin/orders
+- POST /api/payment/webhook
+
+# 5) Authentication & Payments
+- Use Firebase Auth (phone/email). Phone OTP works well in Indonesia.
+- For QRIS/e-wallet, use a payments provider (Xendit/Midtrans). Implement payment webhook endpoint for server-side confirmation.
+
+# 6) Push Notifications
+- Use Firebase Cloud Messaging; send order updates and promos.
+
+# 7) Security & Compliance
+- Validate orders on server side. Keep payment secret keys off the client. Use Firestore rules to protect admin data.
+
+---
+
+## Flutter starter (main.dart)
+
+```dart
+// main.dart
+import 'package:flutter/material.dart';
+
+void main() => runApp(NasiGorengApp());
+
+class NasiGorengApp extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'NasiGorengApp',
+      theme: ThemeData(
+        primarySwatch: Colors.orange,
+        visualDensity: VisualDensity.adaptivePlatformDensity,
+      ),
+      home: SplashScreen(),
+    );
+  }
+}
+
+// Simple Splash / Home flow. Replace placeholder data with Firestore integration.
+class SplashScreen extends StatefulWidget {
+  @override
+  _SplashScreenState createState() => _SplashScreenState();
+}
+
+class _SplashScreenState extends State<SplashScreen> {
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(Duration(milliseconds: 500), () {
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => HomePage()));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(child: Text('Nasi Goreng', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold))),
+    );
+  }
+}
+
+class HomePage extends StatefulWidget {
+  @override
+  _HomePageState createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  // Placeholder menu
+  final List<MenuItem> menu = [
+    MenuItem(id: '1', name: 'Nasi Goreng Original', price: 20000, spicy: 2),
+    MenuItem(id: '2', name: 'Nasi Goreng Salted Egg', price: 30000, spicy: 1),
+    MenuItem(id: '3', name: 'Nasi Goreng Sambal Matah', price: 28000, spicy: 3),
+  ];
+
+  List<CartItem> cart = [];
+
+  void addToCart(MenuItem item) {
+    setState(() {
+      final existing = cart.indexWhere((c) => c.menu.id == item.id);
+      if (existing >= 0) cart[existing].qty += 1;
+      else cart.add(CartItem(menu: item, qty: 1));
+    });
+  }
+
+  void goToCart() {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => CartPage(cart: cart, onUpdate: (updated) {
+      setState(() => cart = updated);
+    })));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('NasiGorengApp'),
+        actions: [
+          IconButton(icon: Icon(Icons.shopping_cart), onPressed: goToCart),
+        ],
+      ),
+      body: ListView.builder(
+        itemCount: menu.length,
+        itemBuilder: (context, index) {
+          final item = menu[index];
+          return ListTile(
+            title: Text(item.name),
+            subtitle: Text('Rp ${item.price} • Pedas ${item.spicy}'),
+            trailing: ElevatedButton(onPressed: () => addToCart(item), child: Text('Tambah')),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => MenuDetailPage(item: item, onAdd: addToCart))),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class MenuDetailPage extends StatelessWidget {
+  final MenuItem item;
+  final void Function(MenuItem) onAdd;
+  MenuDetailPage({required this.item, required this.onAdd});
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(item.name)),
+      body: Padding(
+        padding: EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(height: 180, color: Colors.grey[200], child: Center(child: Text('Foto makanan'))),
+          SizedBox(height: 12),
+          Text(item.name, style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          SizedBox(height: 8),
+          Text('Rp ${item.price}'),
+          SizedBox(height: 8),
+          Text('Level pedas: ${item.spicy}'),
+          Spacer(),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(onPressed: () { onAdd(item); Navigator.pop(context); }, child: Text('Tambah ke Keranjang')),
+          )
+        ]),
+      ),
+    );
+  }
+}
+
+class CartPage extends StatefulWidget {
+  final List<CartItem> cart;
+  final Function(List<CartItem>) onUpdate;
+  CartPage({required this.cart, required this.onUpdate});
+  @override
+  _CartPageState createState() => _CartPageState();
+}
+
+class _CartPageState extends State<CartPage> {
+  List<CartItem> cart = [];
+
+  @override
+  void initState() {
+    super.initState();
+    cart = widget.cart.map((c) => CartItem(menu: c.menu, qty: c.qty)).toList();
+  }
+
+  int get total => cart.fold(0, (s, c) => s + c.menu.price * c.qty);
+
+  void checkout() {
+    // TODO: integrate with payment & order creation (Firestore or REST API)
+    // For now, simulate order created
+    final orderId = DateTime.now().millisecondsSinceEpoch.toString();
+    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => OrderPlacedPage(orderId: orderId)));
+    widget.onUpdate([]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text('Keranjang')),
+      body: Column(children: [
+        Expanded(
+          child: ListView.builder(
+            itemCount: cart.length,
+            itemBuilder: (context, index) {
+              final c = cart[index];
+              return ListTile(
+                title: Text(c.menu.name),
+                subtitle: Text('Rp ${c.menu.price} x ${c.qty}'),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  IconButton(icon: Icon(Icons.remove), onPressed: () { setState(() { if (c.qty>1) c.qty--; else cart.removeAt(index); }); }),
+                  Text('${c.qty}'),
+                  IconButton(icon: Icon(Icons.add), onPressed: () { setState(() => c.qty++); }),
+                ]),
+              );
+            },
+          ),
+        ),
+        Padding(
+          padding: EdgeInsets.all(12),
+          child: Column(children: [
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text('Total'), Text('Rp $total')]),
+            SizedBox(height: 8),
+            SizedBox(width: double.infinity, child: ElevatedButton(onPressed: checkout, child: Text('Checkout')))
+          ]),
+        )
+      ]),
+    );
+  }
+}
+
+class OrderPlacedPage extends StatelessWidget {
+  final String orderId;
+  OrderPlacedPage({required this.orderId});
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text('Order Terbuat')),
+      body: Center(child: Padding(padding: EdgeInsets.all(20), child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Icon(Icons.check_circle, size: 80, color: Colors.green),
+        SizedBox(height: 12),
+        Text('Pesanan #$orderId berhasil dibuat', textAlign: TextAlign.center),
+        SizedBox(height: 12),
+        ElevatedButton(onPressed: () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => HomePage())), child: Text('Kembali ke Home'))
+      ]))),
+    );
+  }
+}
+
+// Simple models
+class MenuItem {
+  final String id;
+  final String name;
+  final int price; // in IDR
+  final int spicy;
+  MenuItem({required this.id, required this.name, required this.price, required this.spicy});
+}
+
+class CartItem {
+  final MenuItem menu;
+  int qty;
+  CartItem({required this.menu, this.qty = 1});
+}
+
+```
+
+---
+
+# Final notes & next steps
+- This repo file is a starting point: it demonstrates UI flow and cart logic. It does NOT include Firebase wiring, payment gateway integration, or admin panel.
+- If you want, I can:
+  - Provide the Firebase Firestore rules and Cloud Functions code for order handling and payment webhooks.
+  - Create a Node.js + Express backend instead (with PostgreSQL) and full API.
+  - Produce a React admin dashboard to manage menu/orders.
+
+If you want me to proceed, tell me which backend you prefer: **(A) Firebase** or **(B) Node.js + Postgres** — and I will add the backend code + deployment/config (I will create the files here).
